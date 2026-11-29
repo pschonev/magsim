@@ -1,12 +1,21 @@
 import { RefreshCw } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import type { BootProgress } from "../types/api";
 import { BRAND_LIST } from "../utils/palette";
 
 interface BootScreenProps {
   progress: BootProgress;
   error: string | null;
+  /** Writes the stage and the percentage under the bar. */
+  showPercent?: boolean;
   onRetry: () => void;
 }
+
+const SMOOTH_MS = 150;
+/** A boot that finishes faster than this shows no boot screen at all. */
+const BOOT_SCREEN_DELAY_MS = 300;
+/** Closer than this many percent to the target, the bar snaps onto it. */
+const SMOOTH_SNAP = 0.05;
 
 const MESSAGES = [
   "Warming up the dice…",
@@ -43,7 +52,7 @@ function Track({ percent, message }: { percent: number; message: string }) {
       viewBox="0 0 640 140"
       className="w-full"
       role="progressbar"
-      aria-valuenow={percent}
+      aria-valuenow={Math.round(percent)}
       aria-valuemin={0}
       aria-valuemax={100}
       aria-label="Loading"
@@ -87,7 +96,46 @@ function Track({ percent, message }: { percent: number; message: string }) {
   );
 }
 
-export function BootScreen({ progress, error, onRetry }: BootScreenProps) {
+/** The percent the bar shows: eases towards the target and never moves back, however often the target changes. */
+function useSmoothedPercent(target: number): number {
+  const [shown, setShown] = useState(target);
+  const targetRef = useRef(target);
+  targetRef.current = Math.max(targetRef.current, target);
+
+  useEffect(() => {
+    let current = targetRef.current;
+    let last = performance.now();
+    let frame = 0;
+    const step = (now: number) => {
+      const gap = targetRef.current - current;
+      if (gap > 0) {
+        current = gap < SMOOTH_SNAP ? targetRef.current : current + gap * (1 - Math.exp(-(now - last) / SMOOTH_MS));
+        setShown(current);
+      }
+      last = now;
+      frame = requestAnimationFrame(step);
+    };
+    frame = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(frame);
+  }, []);
+
+  return shown;
+}
+
+/** True once the boot screen has been up for `BOOT_SCREEN_DELAY_MS`: fast (cached) boots never flash a bar. */
+function useDelayed(): boolean {
+  const [visible, setVisible] = useState(false);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setVisible(true), BOOT_SCREEN_DELAY_MS);
+    return () => window.clearTimeout(timer);
+  }, []);
+  return visible;
+}
+
+export function BootScreen({ progress, error, showPercent = false, onRetry }: BootScreenProps) {
+  const percent = useSmoothedPercent(progress.percent);
+  const visible = useDelayed();
+  if (!visible && !error) return <div className="min-h-screen bg-slate-950" aria-busy="true" />;
   return (
     <div className="flex min-h-screen flex-col items-center justify-center gap-6 bg-slate-950 p-6">
       <h1 className="font-display text-4xl tracking-tight text-slate-50">magsim</h1>
@@ -110,7 +158,14 @@ export function BootScreen({ progress, error, onRetry }: BootScreenProps) {
             </details>
           </div>
         ) : (
-          <Track percent={progress.percent} message={progress.message ?? messageFor(progress.percent)} />
+          <>
+            <Track percent={percent} message={progress.message ?? messageFor(percent)} />
+            {showPercent && (
+              <p className="mt-3 text-center text-xs tabular-nums text-slate-400">
+                {progress.stage} {Math.round(percent)}%
+              </p>
+            )}
+          </>
         )}
       </div>
     </div>

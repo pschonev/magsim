@@ -436,9 +436,14 @@ class RacerDistributionsDTO(msgspec.Struct, frozen=True):
 
 
 class DashboardAnalysisDTO(msgspec.Struct, frozen=True):
-    """Complete dashboard analysis bundle returned to the frontend."""
+    """Complete dashboard analysis bundle returned to the frontend.
+
+    `filtered_race_count` counts the board-balanced races behind the pooled statistics;
+    `unbalanced_race_count` counts the races the filter selected before balancing.
+    """
 
     filtered_race_count: int
+    unbalanced_race_count: int
     filtered_result_count: int
     error: str | None = None
     racer_stats: list[RacerStatRowDTO] = msgspec.field(default_factory=list)

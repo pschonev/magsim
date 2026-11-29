@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import polars as pl
 
 from magsim.analysis.distributions import (
     compute_twist_combo_stats,
     compute_value_distributions,
+    merge_value_distributions,
 )
 from magsim.analysis.global_sensitivities import compute_global_sensitivities
 from magsim.analysis.interactions import (
@@ -18,6 +19,7 @@ from magsim.analysis.interactions import (
     compute_trigger_induction,
     compute_trigger_pull,
     compute_twist_environment_matrix,
+    merge_environment_totals,
 )
 from magsim.analysis.racer_extras import compute_racer_extras
 from magsim.analysis.tables import build_summary_tables
@@ -607,27 +609,88 @@ def compute_distributions(
     )
 
 
+@dataclass(frozen=True, slots=True)
+class RaceTables:
+    """Races and racer_results tables of one selection."""
+
+    races: pl.DataFrame
+    results: pl.DataFrame
+
+
+@dataclass(frozen=True, slots=True)
+class CellOutputs:
+    """Outputs computed inside one board, board x player count or twist card, so they never pool boards."""
+
+    global_dynamics: pl.DataFrame
+    distributions_faceted: pl.DataFrame
+    value_distributions: pl.DataFrame
+    twist_combo_stats: pl.DataFrame
+    environment_matrix: pl.DataFrame
+    twist_environment_matrix: pl.DataFrame
+    environment_totals: pl.DataFrame
+
+
+def _cell_outputs(
+    prepared: PreparedMetricsData,
+    races: pl.DataFrame,
+    results: pl.DataFrame,
+    baseline_results: pl.DataFrame | None,
+) -> CellOutputs:
+    stats = prepared.stats_results
+    return CellOutputs(
+        global_dynamics=compute_global_dynamics(prepared, races).join(
+            compute_global_sensitivities(results, races),
+            on=["board", "racer_count"],
+            how="left",
+        ),
+        distributions_faceted=compute_distributions(prepared.dist_raw)[1],
+        value_distributions=compute_value_distributions(prepared.dist_raw),
+        twist_combo_stats=compute_twist_combo_stats(prepared.dist_raw),
+        environment_matrix=compute_environment_matrix(stats, races, baseline_results),
+        twist_environment_matrix=compute_twist_environment_matrix(stats, races, baseline_results),
+        environment_totals=compute_environment_totals(stats, races, baseline_results),
+    )
+
+
 def run_full_analysis(
     df_races_f: pl.DataFrame,
     df_racer_results_f: pl.DataFrame,
+    *,
+    per_cell: RaceTables | None = None,
 ) -> AnalysisResult:
-    """Run the full dashboard analysis pipeline over already-filtered DataFrames."""
-    prepared = prepare_metrics_data(df_races_f, df_racer_results_f)
+    """Run the full dashboard analysis pipeline over already-filtered DataFrames.
+
+    Given board-balanced inputs, `per_cell` holds the same selection before balancing. Outputs
+    computed inside one board, player count or twist card (`CellOutputs`) then use it for their
+    cells, measured against each racer's balanced average. Everything that pools boards, including the
+    all-boards rows of the value distributions and environment totals, uses the balanced inputs.
+    """
+    if per_cell is None:
+        prepared = prepare_metrics_data(df_races_f, df_racer_results_f)
+        cells = _cell_outputs(prepared, df_races_f, df_racer_results_f, None)
+    else:
+        cells = _cell_outputs(
+            prepare_metrics_data(per_cell.races, per_cell.results),
+            per_cell.races,
+            per_cell.results,
+            df_racer_results_f,
+        )
+        prepared = prepare_metrics_data(df_races_f, df_racer_results_f)
+        cells = replace(
+            cells,
+            value_distributions=merge_value_distributions(
+                compute_value_distributions(prepared.dist_raw),
+                cells.value_distributions,
+            ),
+            environment_totals=merge_environment_totals(
+                compute_environment_totals(prepared.stats_results, df_races_f),
+                cells.environment_totals,
+            ),
+        )
     racer_stats = compute_racer_stats(prepared)
     abilities = compute_abilities_breakdown(prepared.stats_results)
-    global_dynamics = compute_global_dynamics(prepared, df_races_f).join(
-        compute_global_sensitivities(df_racer_results_f, df_races_f),
-        on=["board", "racer_count"],
-        how="left",
-    )
-    dist_global, dist_faceted = compute_distributions(prepared.dist_raw)
+    dist_global, _ = compute_distributions(prepared.dist_raw)
     matchup_matrix = compute_matchup_matrix(prepared.stats_results, racer_stats)
-    environment_matrix = compute_environment_matrix(prepared.stats_results, df_races_f)
-    twist_environment_matrix = compute_twist_environment_matrix(
-        prepared.stats_results,
-        df_races_f,
-    )
-    environment_totals = compute_environment_totals(prepared.stats_results, df_races_f)
     trigger_induction = compute_trigger_induction(prepared.stats_results)
     trigger_pull = compute_trigger_pull(
         trigger_induction,
@@ -640,15 +703,15 @@ def run_full_analysis(
     return AnalysisResult(
         racer_stats=racer_stats,
         abilities=abilities,
-        global_dynamics=global_dynamics,
+        global_dynamics=cells.global_dynamics,
         distributions_global=dist_global,
-        distributions_faceted=dist_faceted,
-        value_distributions=compute_value_distributions(prepared.dist_raw),
-        twist_combo_stats=compute_twist_combo_stats(prepared.dist_raw),
+        distributions_faceted=cells.distributions_faceted,
+        value_distributions=cells.value_distributions,
+        twist_combo_stats=cells.twist_combo_stats,
         matchup_matrix=matchup_matrix,
-        environment_matrix=environment_matrix,
-        twist_environment_matrix=twist_environment_matrix,
-        environment_totals=environment_totals,
+        environment_matrix=cells.environment_matrix,
+        twist_environment_matrix=cells.twist_environment_matrix,
+        environment_totals=cells.environment_totals,
         trigger_induction=trigger_induction,
         trigger_pull=trigger_pull,
         racer_extras=racer_extras,

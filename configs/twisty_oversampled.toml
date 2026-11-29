@@ -1,5 +1,6 @@
-# Base game + Second Wind, ~79% Twisty Twirl (11 entries vs 1 for each other board) so every
-# board/player-count/twist-card cell of the web dashboard has a similar number of races.
+# Base game + Second Wind, Twisty Twirl simulated 2x as often as each other board (40% of races) so
+# every twist card still gets enough races. Dashboard stats that pool boards are board-balanced at
+# filter time (each selected board contributes the same number of races).
 include_racers = []
 exclude_racers = []
 exclude_twists = ["Time Imp"]
@@ -11,19 +12,10 @@ boards = [
     "WhirlyWorld",
     "TwistyTwirl",
     "TwistyTwirl",
-    "TwistyTwirl",
-    "TwistyTwirl",
-    "TwistyTwirl",
-    "TwistyTwirl",
-    "TwistyTwirl",
-    "TwistyTwirl",
-    "TwistyTwirl",
-    "TwistyTwirl",
-    "TwistyTwirl",
 ]
 
 runs_per_combination = 1
-max_total_runs = 250000
+max_total_runs = 300000
 max_turns_per_race = 300
 
 [[filters]]

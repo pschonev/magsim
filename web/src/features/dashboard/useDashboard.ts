@@ -36,9 +36,9 @@ export function useDashboard(
   const [analysis, setAnalysis] = useState<DashboardAnalysisDTO | null>(seed);
   const [running, setRunning] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
-  const [expectedMs, setExpectedMs] = useState(() => estimateAnalysisMs(seed?.filtered_race_count ?? meta.race_count));
+  const [expectedMs, setExpectedMs] = useState(() => estimateAnalysisMs(seed?.unbalanced_race_count ?? meta.race_count));
   const latestRun = useRef(0);
-  const lastRaceCount = useRef<number | null>(seed?.filtered_race_count ?? null);
+  const lastRaceCount = useRef<number | null>(seed?.unbalanced_race_count ?? null);
 
   const runWith = useCallback(
     async (filter: AnalysisFilterDTO) => {
@@ -52,8 +52,8 @@ export function useDashboard(
         });
         if (runId !== latestRun.current) return;
         if (!result.error) {
-          rememberAnalysisTiming(performance.now() - started, result.filtered_race_count);
-          lastRaceCount.current = result.filtered_race_count;
+          rememberAnalysisTiming(performance.now() - started, result.unbalanced_race_count);
+          lastRaceCount.current = result.unbalanced_race_count;
         }
         setApplied(filter);
         setAnalysis(result);

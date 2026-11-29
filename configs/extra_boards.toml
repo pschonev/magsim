@@ -1,0 +1,17 @@
+# Top-up for the main batch: only the three boards without twist cards, appended to results/
+# (run without -f and answer "n" so the existing races stay). Brings each of them from about
+# 17.5k to about 50k races next to the Twisty Twirl races already there.
+include_racers = []
+exclude_racers = []
+exclude_twists = ["Time Imp"]
+
+racer_counts = [4, 5, 6]
+boards = ["Standard", "WildWilds", "WhirlyWorld"]
+
+runs_per_combination = 1
+max_total_runs = 99000
+max_turns_per_race = 300
+
+[[filters]]
+racers = ["Copycat", "Scoocher"]
+boards = ["Standard"]

@@ -25,6 +25,7 @@ SCHEMA = {
     "value": pl.Int64,
     "pct": pl.Float64,
 }
+SORT_COLUMNS = ("series", "board", "twist", "racer_count", "value")
 
 
 def _twist_values(dist_raw: pl.DataFrame, column: str) -> pl.DataFrame:
@@ -107,8 +108,14 @@ def compute_value_distributions(dist_raw: pl.DataFrame) -> pl.DataFrame:
         )
     if not frames:
         return pl.DataFrame(schema=SCHEMA)
-    return pl.concat(frames).sort(
-        "series", "board", "twist", "racer_count", "value", nulls_last=False,
+    return pl.concat(frames).sort(*SORT_COLUMNS, nulls_last=False)
+
+
+def merge_value_distributions(pooled: pl.DataFrame, per_cell: pl.DataFrame) -> pl.DataFrame:
+    """The all-races rows of `pooled` plus the per-board and per-twist-card rows of `per_cell`."""
+    all_races = pl.col("board").is_null() & pl.col("racer_count").is_null() & pl.col("twist").is_null()
+    return pl.concat([pooled.filter(all_races), per_cell.filter(~all_races)]).sort(
+        *SORT_COLUMNS, nulls_last=False,
     )
 
 

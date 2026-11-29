@@ -132,14 +132,20 @@ const DONUT_MAX_OUTER = 56;
 const DONUT_INNER_SHARE = 0.5;
 /** Smallest slice (in %) that gets a number inside its ring. */
 const DONUT_MIN_INSIDE_PERCENT = 9;
+/** Phone-sized charts: a thicker ring, smaller text and gaps between the donuts keep every share inside its ring. */
+const DONUT_NARROW_WIDTH = 440;
+const DONUT_NARROW = { span: 84, gap: 5, innerShare: 0.38, fontSize: 9, minInsidePercent: 12 };
 
 /** One donut per racer showing how its races end. `width` is the chart width in px (0 if unknown). */
 export function buildDonuts(outcomes: OutcomeShareDTO[], colorOf: (racer: string) => string, t: ChartTheme, width = 0): EChartsOption {
   const keys = (["first", "second", "other", "eliminated", "cancelled"] as const).filter((k) => outcomes.some((o) => o[k] > 0));
-  const step = Math.min(50, 90 / outcomes.length);
-  const centre = (i: number) => 50 + (i - (outcomes.length - 1) / 2) * step;
   const compact = width > 0 && width < DONUT_COMPACT_WIDTH;
-  const outer = Math.floor(Math.min(DONUT_MAX_OUTER, (width * step) / 100 / 2 - 3));
+  const narrow = width > 0 && width < DONUT_NARROW_WIDTH;
+  const step = Math.min(50, (narrow ? DONUT_NARROW.span : 90) / outcomes.length);
+  const centre = (i: number) => 50 + (i - (outcomes.length - 1) / 2) * step;
+  const outer = Math.floor(Math.min(DONUT_MAX_OUTER, (width * step) / 100 / 2 - (narrow ? DONUT_NARROW.gap : 3)));
+  const innerShare = narrow ? DONUT_NARROW.innerShare : DONUT_INNER_SHARE;
+  const minInside = narrow ? DONUT_NARROW.minInsidePercent : DONUT_MIN_INSIDE_PERCENT;
   const outsideLabel = {
     color: t.text,
     fontSize: 11,
@@ -149,9 +155,9 @@ export function buildDonuts(outcomes: OutcomeShareDTO[], colorOf: (racer: string
   const insideLabel = {
     position: "inside" as const,
     color: "#101312",
-    fontSize: 10,
+    fontSize: narrow ? DONUT_NARROW.fontSize : 10,
     fontWeight: 700,
-    formatter: (p: { percent: number }) => (p.percent >= DONUT_MIN_INSIDE_PERCENT ? `${p.percent.toFixed(0)}%` : ""),
+    formatter: (p: { percent: number }) => (p.percent >= minInside ? `${p.percent.toFixed(0)}%` : ""),
   };
   return {
     ...base(t),
@@ -175,7 +181,7 @@ export function buildDonuts(outcomes: OutcomeShareDTO[], colorOf: (racer: string
     series: outcomes.map((o, i) => ({
       type: "pie" as const,
       name: displayName(o.racer_name),
-      radius: compact ? [Math.round(outer * DONUT_INNER_SHARE), outer] : ["30%", "48%"],
+      radius: compact ? [Math.round(outer * innerShare), outer] : ["30%", "48%"],
       center: [`${centre(i)}%`, compact ? "55%" : "54%"],
       startAngle: 90,
       itemStyle: { borderColor: t.bg, borderWidth: 2 },

@@ -364,7 +364,10 @@ export interface RacerDistributionsDTO {
 }
 
 export interface DashboardAnalysisDTO {
+  /** Board-balanced races behind the pooled statistics. */
   filtered_race_count: number;
+  /** Races the filter selected before boards were balanced. */
+  unbalanced_race_count: number;
   filtered_result_count: number;
   error: string | null;
   racer_stats: RacerStatRowDTO[];
@@ -559,6 +562,8 @@ export interface RuntimeManifest {
   aiCompare?: string;
   /** Default (unfiltered) analysis computed at build time (JSON PrecomputedDashboardDTO); older builds have none. */
   defaultAnalysis?: string;
+  /** Uncompressed byte size of the precomputed analysis, for the boot progress bar. */
+  defaultAnalysisBytes?: number;
   pyodideVersion: string;
 }
 

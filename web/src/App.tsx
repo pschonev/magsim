@@ -37,6 +37,7 @@ const DATA_TIME_KEY = "magsim-data-ms";
 const BACKGROUND_ENGINE_DELAY_MS = 1500;
 const ENGINE_LABEL = "Starting the Python engine";
 const DATA_LABEL = "Loading the race data";
+const DASHBOARD_LABEL = "Loading the dashboard…";
 
 /** How long the first analysis took last time on this machine, so the simulated bar follows the real speed. */
 function expectedDataMs(): number {
@@ -112,6 +113,7 @@ export function App() {
     useEngineStages(attempt);
   const [precomputed, setPrecomputed] = useState<PrecomputedDashboardDTO | null>(null);
   const [precomputedSettled, setPrecomputedSettled] = useState(false);
+  const [downloadPercent, setDownloadPercent] = useState(INITIAL_PERCENT);
   const [fallbackAnalysis, setFallbackAnalysis] = useState<DashboardAnalysisDTO | null>(null);
   const [fallbackDone, setFallbackDone] = useState(false);
   const [analysisProgress, setAnalysisProgress] = useState<BootProgress | null>(null);
@@ -130,7 +132,10 @@ export function App() {
 
   useEffect(() => {
     let cancelled = false;
-    void loadPrecomputed(appBaseUrl()).then((loaded) => {
+    const report = (percent: number) => {
+      if (!cancelled) setDownloadPercent(percent);
+    };
+    void loadPrecomputed(appBaseUrl(), report).then((loaded) => {
       if (cancelled) return;
       setPrecomputed(loaded);
       setPrecomputedSettled(true);
@@ -169,7 +174,7 @@ export function App() {
         if (analysis) {
           const elapsed = performance.now() - started;
           rememberDataMs(elapsed);
-          if (!analysis.error) rememberAnalysisTiming(elapsed, analysis.filtered_race_count);
+          if (!analysis.error) rememberAnalysisTiming(elapsed, analysis.unbalanced_race_count);
         }
         if (cancelled) return;
         setFallbackAnalysis(analysis);
@@ -228,13 +233,13 @@ export function App() {
   const booting = !precomputedSettled || (fallback && !fallbackDone);
   if (!client || !datasetMeta || booting) {
     const failure = fallback ? (engine.error ?? data.error) : null;
-    return (
-      <BootScreen
-        progress={analysisProgress ?? stagesProgress(engine, data)}
-        error={failure}
-        onRetry={retry}
-      />
-    );
+    const dashboardLoading = !precomputedSettled || precomputed !== null;
+    const progress: BootProgress = !precomputedSettled
+      ? { stage: DASHBOARD_LABEL, percent: downloadPercent }
+      : precomputed !== null
+        ? { stage: DASHBOARD_LABEL, percent: 100 }
+        : (analysisProgress ?? stagesProgress(engine, data));
+    return <BootScreen progress={progress} error={failure} showPercent={dashboardLoading} onRetry={retry} />;
   }
 
   const initialAnalysis =

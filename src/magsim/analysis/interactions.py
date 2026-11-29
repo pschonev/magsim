@@ -139,8 +139,12 @@ def _environment_shifts(
 def compute_environment_matrix(
     stats_results: pl.DataFrame,
     df_races_f: pl.DataFrame,
+    baseline_results: pl.DataFrame | None = None,
 ) -> pl.DataFrame:
-    """Compute racer adaptability across (board, racer_count) environments."""
+    """Compute racer adaptability across (board, racer_count) environments.
+
+    Shifts are measured against each racer's average over `baseline_results` (default: `stats_results`).
+    """
     race_meta = df_races_f.select("config_hash", "board", "racer_count")
     joined_env = stats_results.join(race_meta, on="config_hash", how="inner")
     label = (
@@ -148,17 +152,20 @@ def compute_environment_matrix(
         + "p\n"
         + pl.col("board").cast(pl.String)
     )
-    return _environment_shifts(joined_env, joined_env, ["board", "racer_count"], label)
+    baseline = joined_env if baseline_results is None else baseline_results
+    return _environment_shifts(joined_env, baseline, ["board", "racer_count"], label)
 
 
 def compute_twist_environment_matrix(
     stats_results: pl.DataFrame,
     df_races_f: pl.DataFrame,
+    baseline_results: pl.DataFrame | None = None,
 ) -> pl.DataFrame:
     """Environment matrix for Twisty Twirl split by the drawn twist card and racer count.
 
     A race counts for its single drawn card; races that drew Fans Demand Chaos (which draws
-    more cards) form their own group; races without a card are dropped.
+    more cards) form their own group; races without a card are dropped. Shifts are measured against
+    each racer's average over `baseline_results` (default: all of `stats_results`).
     """
     if "twists" not in df_races_f.columns:
         return pl.DataFrame()
@@ -177,7 +184,7 @@ def compute_twist_environment_matrix(
     )
     return _environment_shifts(
         joined_env,
-        joined_all,
+        joined_all if baseline_results is None else baseline_results,
         ["board", "twist", "racer_count"],
         label,
     )
@@ -278,11 +285,13 @@ def compute_trigger_pull(
 def compute_environment_totals(
     stats_results: pl.DataFrame,
     df_races_f: pl.DataFrame,
+    baseline_results: pl.DataFrame | None = None,
 ) -> pl.DataFrame:
     """Environment shifts summed over player counts and over boards.
 
     Rows with a null `racer_count` cover all player counts of a board or twist card; rows with a
     null `board` cover all boards for one player count; the row with both null is the grand total.
+    Shifts are measured against each racer's average over `baseline_results` (default: `stats_results`).
     """
     has_twists = "twists" in df_races_f.columns
     twist = (
@@ -301,8 +310,10 @@ def compute_environment_totals(
     if joined.is_empty():
         return pl.DataFrame()
 
+    baseline = joined if baseline_results is None else baseline_results
+
     def scoped(frame: pl.DataFrame, env_cols: list[str], label: pl.Expr) -> pl.DataFrame:
-        return _environment_shifts(frame, joined, env_cols, label)
+        return _environment_shifts(frame, baseline, env_cols, label)
 
     all_counts = pl.lit("All\n")
     boards = scoped(joined, ["board"], all_counts + pl.col("board")).with_columns(
@@ -342,3 +353,11 @@ def compute_environment_totals(
 
     parts = [boards, counts, grand] if cards is None else [boards, cards, counts, grand]
     return pl.concat([aligned(p) for p in parts], how="vertical")
+
+
+def merge_environment_totals(pooled: pl.DataFrame, per_cell: pl.DataFrame) -> pl.DataFrame:
+    """The rows of `per_cell` for one board or twist card plus the rows of `pooled` that span all boards."""
+    return pl.concat(
+        [per_cell.filter(pl.col("board").is_not_null()), pooled.filter(pl.col("board").is_null())],
+        how="vertical",
+    )

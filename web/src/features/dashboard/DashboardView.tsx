@@ -50,6 +50,7 @@ export function DashboardView({
         onNeedData={onNeedData}
         onRetry={onRetry}
         analyzedCount={analysis && !message ? analysis.filtered_race_count : null}
+        unbalancedCount={analysis && !message ? (analysis.unbalanced_race_count ?? null) : null}
       />
 
       <AnalysisProgressBar running={running} expectedMs={expectedMs} />

@@ -15,6 +15,7 @@ from magsim.analysis.filters import (
     AnalysisFilter,
     ComboFilter,
     FilteredDataset,
+    balance_boards,
     clean_races_df,
     filter_dataset,
     get_automatic_racers,
@@ -34,7 +35,7 @@ from magsim.analysis.fun_facts import (
     compute_triggers_per_turn,
     compute_vp_distributions,
 )
-from magsim.analysis.metrics import run_full_analysis
+from magsim.analysis.metrics import RaceTables, run_full_analysis
 from magsim.analysis.mush_pairs import mush_rows, pair_stats, pair_table
 from magsim.analysis.racer_distributions import (
     compute_racer_distributions,
@@ -674,36 +675,53 @@ def apply_filter(dataset: Dataset, flt_dto: AnalysisFilterDTO) -> FilteredDatase
 
 
 def analyze(filtered: FilteredDataset, mush_pairs: pl.DataFrame | None = None) -> DashboardAnalysisDTO:
-    """Compute all dashboard aggregations over a filtered dataset."""
+    """Compute all dashboard aggregations over a filtered dataset, with boards balanced for everything that pools them.
+
+    Statistics inside one board, board x player count or twist card (global dynamics, value distributions
+    by board and twist card, twist combos, environment cells) use every filtered race; all others use
+    the board-balanced races.
+    """
+    unbalanced_race_count = filtered.races.height
     if filtered.error is not None or filtered.races.is_empty():
         return DashboardAnalysisDTO(
-            filtered_race_count=filtered.races.height,
+            filtered_race_count=unbalanced_race_count,
+            unbalanced_race_count=unbalanced_race_count,
             filtered_result_count=filtered.racer_results.height,
             error=filtered.error or "No races match these filters.",
         )
 
+    races, results = balance_boards(filtered.races, filtered.racer_results)
     heavy = ("main_roll_totals", "eliminated_by", "drawn_powers", "copied_racers", "guessed_rolls")
-    result = run_full_analysis(filtered.races, filtered.racer_results.drop(*heavy, strict=False))
+    result = run_full_analysis(
+        races,
+        results.drop(*heavy, strict=False),
+        per_cell=(
+            None
+            if races.height == unbalanced_race_count
+            else RaceTables(filtered.races, filtered.racer_results.drop(*heavy, strict=False))
+        ),
+    )
     return DashboardAnalysisDTO(
-        filtered_race_count=filtered.races.height,
-        filtered_result_count=filtered.racer_results.height,
+        filtered_race_count=races.height,
+        unbalanced_race_count=unbalanced_race_count,
+        filtered_result_count=results.height,
         racer_stats=_df_to_racer_stats(result.racer_stats, result.racer_extras),
         abilities=_df_to_abilities(result.abilities),
         global_dynamics=_df_to_global_dynamics(result.global_dynamics),
         distributions_global=_df_to_distributions(result.distributions_global),
         distributions_faceted=_df_to_distributions(result.distributions_faceted),
         value_distributions=_df_to_value_distributions(result.value_distributions),
-        racer_specific=_racer_specific(filtered.racer_results),
+        racer_specific=_racer_specific(results),
         fun_facts=_fun_facts(
-            filtered.racer_results,
+            results,
             compute_extreme_combinations(
-                filtered.racer_results,
+                results,
                 result.matchup_matrix,
                 result.environment_totals,
             ),
             mush_pairs,
         ),
-        racer_distributions=_racer_distributions(filtered.racer_results),
+        racer_distributions=_racer_distributions(results),
         twist_combo_stats=_df_to_twist_combo_stats(result.twist_combo_stats),
         matchup_matrix=_df_to_matchup_matrix(result.matchup_matrix),
         environment_matrix=_df_to_environment_matrix(

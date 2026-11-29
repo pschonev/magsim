@@ -180,3 +180,30 @@ def filter_dataset(
         )
 
     return FilteredDataset(races=races_f, racer_results=results_f)
+
+
+def balance_boards(
+    races: pl.DataFrame,
+    results: pl.DataFrame,
+) -> tuple[pl.DataFrame, pl.DataFrame]:
+    """Keep as many races on every present board as the smallest board has: its races with the smallest config_hash.
+
+    Config hashes are unique SHA-256 strings, so the choice is the same on every run and platform.
+    Racer results follow their races; the inputs come back unchanged when no board is over-represented.
+    """
+    if races.is_empty():
+        return races, results
+    per_board = races.group_by("board").len()
+    smallest = per_board["len"].min()
+    if per_board["len"].max() == smallest:
+        return races, results
+    kept = (
+        races.select("config_hash", "board")
+        .sort("config_hash")
+        .filter(pl.int_range(pl.len()).over("board") < smallest)
+        .select("config_hash")
+    )
+    return (
+        races.join(kept, on="config_hash", how="semi"),
+        results.join(kept, on="config_hash", how="semi"),
+    )

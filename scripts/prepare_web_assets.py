@@ -15,7 +15,7 @@ import polars as pl
 
 from magsim.analysis.expansion_effect import compute_expansion_effect
 from magsim.analysis.export import export_parquet_to_ipc
-from magsim.analysis.filters import clean_races_df
+from magsim.analysis.filters import balance_boards, clean_races_df
 from magsim.analysis.profiles import compute_profiles
 from magsim.web import load_ipc, precompute_default
 from magsim.web.schemas import AiCompareDTO, ExpansionEffectDTO, ProfileDTO
@@ -89,9 +89,10 @@ def export_ipc(src_parquet: Path, dst_ipc: Path) -> None:
 
 
 def write_profiles(source_results: Path, dst_json: Path) -> None:
-    """Compute the per-racer profiles of the bundled dataset and write them as a JSON list of ProfileDTO."""
+    """Compute the per-racer profiles of the board-balanced dataset and write them as a JSON list of ProfileDTO."""
     races = clean_races_df(pl.read_parquet(source_results / "races.parquet"))
     results = pl.read_parquet(source_results / "racer_results.parquet")
+    races, results = balance_boards(races, results)
     profiles = compute_profiles(results, races).with_columns(pl.col(pl.Float64).round(PROFILE_DECIMALS))
     dtos = [msgspec.convert(row, ProfileDTO) for row in profiles.to_dicts()]
     dst_json.write_bytes(msgspec.json.encode(dtos))
@@ -99,6 +100,7 @@ def write_profiles(source_results: Path, dst_json: Path) -> None:
 
 def write_expansion(source_results: Path, dst_json: Path) -> None:
     """Compute how the base-game racers fare in the expanded game and write it as a JSON list of ExpansionEffectDTO."""
+    # Full data on purpose: the regression models the boards explicitly, so the oversampling does not bias it.
     races = clean_races_df(pl.read_parquet(source_results / "races.parquet"))
     results = pl.read_parquet(source_results / "racer_results.parquet")
     effect = compute_expansion_effect(results, races).with_columns(pl.col(pl.Float64).round(TABLE_DECIMALS))
@@ -176,6 +178,7 @@ def prepare_web_assets(
         default_analysis_json,
     )
     manifest["defaultAnalysis"] = f"results/{default_analysis_json.name}"
+    manifest["defaultAnalysisBytes"] = default_analysis_json.stat().st_size
     manifest_path = target_public / "runtime-manifest.json"
     manifest_path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
     return manifest

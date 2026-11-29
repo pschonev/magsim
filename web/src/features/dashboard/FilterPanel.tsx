@@ -1,5 +1,6 @@
 import { AlertTriangle, Ban, BookOpen, Bot, Check, ChevronDown, ChevronRight, Loader2, Play, SlidersHorizontal, X } from "lucide-react";
 import { useState } from "react";
+import { InfoTip } from "../../components/InfoTip";
 import { MultiSelect } from "../../components/MultiSelect";
 import type {
   AnalysisFilterDTO,
@@ -20,7 +21,10 @@ interface FilterPanelProps {
   isStale: boolean;
   running: boolean;
   onRun: () => void;
+  /** Races behind the shown analysis (after board balancing); null while there is none. */
   analyzedCount: number | null;
+  /** Filtered races before board balancing; null while there is no analysis. */
+  unbalancedCount: number | null;
   /** Why the analysis cannot run yet (null when it can); filters stay editable meanwhile. */
   runBlock: RunBlock | null;
   /** Called when opening the panel or pressing Run while the race data is not requested yet. */
@@ -39,6 +43,14 @@ const RUN_BLOCK_TITLES: Record<RunBlock, string> = {
   failed: "Loading failed. Click to try again.",
 };
 
+const BALANCE_NOTE =
+  "Twisty Twirl is simulated more often to get enough data per twist card; stats that pool boards use an equal number of races from each selected board.";
+
+function analyzedText(analyzed: number, unbalanced: number | null): string {
+  if (unbalanced === null || unbalanced === analyzed) return `${analyzed.toLocaleString()} races analyzed`;
+  return `${analyzed.toLocaleString()} races analyzed (boards balanced from ${unbalanced.toLocaleString()})`;
+}
+
 function runLabel(runBlock: RunBlock | null, running: boolean): string {
   if (runBlock === "starting-engine") return "Starting engine…";
   if (runBlock === "loading-data") return "Loading race data…";
@@ -54,6 +66,7 @@ export function FilterPanel({
   running,
   onRun,
   analyzedCount,
+  unbalancedCount,
   runBlock,
   onNeedData,
   onRetry,
@@ -87,34 +100,38 @@ export function FilterPanel({
     ...(draft.combos.length > 0 ? [`${draft.combos.length} combo filter(s)`] : []),
     ...(draft.forced_twists.length > 0 ? [`only ${draft.forced_twists.map(displayName).join(" + ")}`] : []),
     ...(draft.excluded_twists.length > 0 ? [`without ${draft.excluded_twists.map(displayName).join(", ")}`] : []),
-    ...(analyzedCount !== null ? [`${analyzedCount.toLocaleString()} races analyzed`] : []),
+    ...(analyzedCount !== null ? [analyzedText(analyzedCount, unbalancedCount)] : []),
   ].join(" · ");
+  const showRun = isStale || running;
 
   return (
     <section className="rounded-xl border border-slate-800 bg-slate-900/70">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2">
-        <button
-          type="button"
-          aria-expanded={open}
-          onClick={toggleOpen}
-          className="flex min-w-0 flex-1 items-center gap-2 text-left text-xs font-medium text-slate-200 max-sm:min-h-10 pointer-coarse:min-h-10 max-sm:basis-full"
+        <div className="flex min-w-0 flex-1 items-center gap-2 max-sm:basis-full">
+          <button
+            type="button"
+            aria-expanded={open}
+            onClick={toggleOpen}
+            className="flex min-w-0 flex-1 items-center gap-2 text-left text-xs font-medium text-slate-200 max-sm:min-h-10 pointer-coarse:min-h-10"
+          >
+            <SlidersHorizontal className="h-3.5 w-3.5 shrink-0" />
+            Filters
+            {open ? (
+              <ChevronDown className="h-3.5 w-3.5 shrink-0" />
+            ) : (
+              <ChevronRight className="h-3.5 w-3.5 shrink-0" />
+            )}
+            <span className="min-w-0 font-normal text-slate-400 sm:truncate">{summary}</span>
+          </button>
+          {analyzedCount !== null && <InfoTip label="About the race counts">{BALANCE_NOTE}</InfoTip>}
+        </div>
+        <div
+          className={`flex items-center gap-3 max-sm:w-full max-sm:justify-between ${showRun ? "" : "invisible max-sm:hidden"}`}
         >
-          <SlidersHorizontal className="h-3.5 w-3.5 shrink-0" />
-          Filters
-          {open ? (
-            <ChevronDown className="h-3.5 w-3.5 shrink-0" />
-          ) : (
-            <ChevronRight className="h-3.5 w-3.5 shrink-0" />
-          )}
-          <span className="min-w-0 font-normal text-slate-400 sm:truncate">{summary}</span>
-        </button>
-        <div className="flex items-center gap-3 max-sm:w-full max-sm:justify-between">
-          {isStale && (
-            <span className="text-xs text-amber-400">
-              <AlertTriangle className="mr-1 inline h-3.5 w-3.5" />
-              Filters changed
-            </span>
-          )}
+          <span className={`text-xs text-amber-400 ${isStale ? "" : "invisible max-sm:hidden"}`}>
+            <AlertTriangle className="mr-1 inline h-3.5 w-3.5" />
+            Filters changed
+          </span>
           <button
             type="button"
             title={runBlock ? RUN_BLOCK_TITLES[runBlock] : "Click to process data with current filters."}
