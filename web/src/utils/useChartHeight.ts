@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 
 const MIN_HEIGHT = 420;
-const RESERVED_HEIGHT = 240;
+/** Header, filter bar, tab rows and toolbar above a full-height chart (256 px measured at desktop widths) plus the page's bottom padding. */
+const RESERVED_HEIGHT = 290;
 const WIDTH_RATIO = 0.7;
 
 function computeHeight(): number {
