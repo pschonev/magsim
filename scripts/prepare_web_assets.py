@@ -15,7 +15,7 @@ import polars as pl
 
 from magsim.analysis.expansion_effect import compute_expansion_effect
 from magsim.analysis.export import export_parquet_to_ipc
-from magsim.analysis.filters import balance_boards, clean_races_df
+from magsim.analysis.filters import analysable_results, balance_boards, clean_races_df
 from magsim.analysis.profiles import compute_profiles
 from magsim.web import load_ipc, precompute_default
 from magsim.web.schemas import AiCompareDTO, ExpansionEffectDTO, ProfileDTO
@@ -88,6 +88,14 @@ def export_ipc(src_parquet: Path, dst_ipc: Path) -> None:
     export_parquet_to_ipc(src_parquet, dst_ipc, compression="zstd")
 
 
+def export_results_ipc(source_results: Path, dst_ipc: Path) -> None:
+    """Export racer results to zstd Arrow IPC without the rows of races the analysis drops, so the browser never copies them out."""
+    races = pl.read_parquet(source_results / "races.parquet")
+    results = analysable_results(races, pl.read_parquet(source_results / "racer_results.parquet"))
+    dst_ipc.parent.mkdir(parents=True, exist_ok=True)
+    results.write_ipc(dst_ipc, compression="zstd")
+
+
 def write_profiles(source_results: Path, dst_json: Path) -> None:
     """Compute the per-racer profiles of the board-balanced dataset and write them as a JSON list of ProfileDTO."""
     races = clean_races_df(pl.read_parquet(source_results / "races.parquet"))
@@ -145,7 +153,7 @@ def prepare_web_assets(
     results_ipc = results_dir / "racer_results.zstd.ipc"
 
     export_ipc(source_results / "races.parquet", races_ipc)
-    export_ipc(source_results / "racer_results.parquet", results_ipc)
+    export_results_ipc(source_results, results_ipc)
 
     manifest = {
         "wheel": wheel_path.relative_to(target_public).as_posix(),

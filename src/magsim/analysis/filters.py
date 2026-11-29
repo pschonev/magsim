@@ -55,6 +55,22 @@ def clean_races_df(df_races: pl.DataFrame) -> pl.DataFrame:
     )
 
 
+def analysable_race() -> pl.Expr:
+    """Races the analysis can use: finished without an error and lasting more than one turn."""
+    return pl.col("error_code").is_null() & pl.col("total_turns").gt(1)
+
+
+def analysable_results(df_races: pl.DataFrame, df_racer_results: pl.DataFrame) -> pl.DataFrame:
+    """Racer results of analysable races only, so a filter that keeps every such race needs no copy.
+
+    Returns the input itself when it holds no rows of other races (the shipped web data is pruned at build time).
+    """
+    invalid = df_races.filter(~analysable_race()).select("config_hash")
+    if df_racer_results.join(invalid, on="config_hash", how="semi").is_empty():
+        return df_racer_results
+    return df_racer_results.join(invalid, on="config_hash", how="anti")
+
+
 @cache
 def get_automatic_racers() -> tuple[str, ...]:
     """Return sorted racer names whose abilities require no interactive player choices."""
@@ -123,8 +139,7 @@ def filter_dataset(
     mask: pl.Expr = (
         pl.col("board").is_in(list(flt.boards))
         & pl.col("racer_count").is_in(list(flt.counts))
-        & pl.col("error_code").is_null()
-        & pl.col("total_turns").gt(1)
+        & analysable_race()
     )
 
     for combo in flt.combos:
@@ -149,7 +164,8 @@ def filter_dataset(
         )
 
     roster_ok = (
-        df_racer_results.join(
+        df_racer_results.select("config_hash", "racer_name")
+        .join(
             races_bc.select("config_hash", "racer_count"),
             on="config_hash",
             how="inner",
@@ -170,7 +186,12 @@ def filter_dataset(
 
     eligible_hashes = roster_ok.unique()
     races_f = races_clean.join(eligible_hashes, on="config_hash", how="semi")
-    results_f = df_racer_results.join(eligible_hashes, on="config_hash", how="semi")
+    all_eligible = eligible_hashes.height == df_racer_results["config_hash"].n_unique()
+    results_f = (
+        df_racer_results
+        if all_eligible
+        else df_racer_results.join(eligible_hashes, on="config_hash", how="semi")
+    )
 
     if races_f.height == 0:
         return FilteredDataset(

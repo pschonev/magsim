@@ -182,7 +182,8 @@ def compute_hotel_customers(results: pl.DataFrame, top: int = 5) -> pl.DataFrame
         return empty
     hotel_races = _racer(results, "Hotel").select("config_hash")
     return (
-        results.join(hotel_races, on="config_hash", how="semi")
+        results.select("config_hash", "racer_name", "hotel_stops")
+        .join(hotel_races, on="config_hash", how="semi")
         .filter((pl.col("racer_name") != "Hotel") & pl.col("hotel_stops").is_not_null())
         .group_by("racer_name")
         .agg(pl.col("hotel_stops").mean().alias("value"))
@@ -240,8 +241,10 @@ def compute_eaten_targets(results: pl.DataFrame) -> pl.DataFrame:
         own = _racer(results, eater).select("config_hash", "racer_id")
         if own.is_empty():
             continue
-        others = results.join(own.rename({"racer_id": "eater_id"}), on="config_hash").filter(
-            pl.col("racer_id") != pl.col("eater_id"),
+        others = (
+            results.select("config_hash", "racer_id", "racer_name", "eliminated_by")
+            .join(own.rename({"racer_id": "eater_id"}), on="config_hash")
+            .filter(pl.col("racer_id") != pl.col("eater_id"))
         )
         frames.append(
             others.group_by("racer_name")

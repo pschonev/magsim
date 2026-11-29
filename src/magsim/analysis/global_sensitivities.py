@@ -7,12 +7,18 @@ import polars as pl
 from magsim.analysis.racer_extras import ENVIRONMENT, without_fixed_dice
 from magsim.analysis.racer_profile import (
     MIN_AVERAGE_VP,
+    PROFILE_COLUMNS,
     compute_racer_profile,
     field_lead_slope,
     field_seat_slope,
     profile_base,
 )
-from magsim.analysis.roll_dependence import MIN_RACES, compute_roll_dependence
+from magsim.analysis.roll_dependence import (
+    MIN_RACES,
+    ROLL_COLUMNS,
+    compute_roll_dependence,
+    roll_inputs,
+)
 
 SENSITIVITY_COLUMNS = ("roll_sens", "ability_payoff", "going_first_bonus", "lead_bonus")
 
@@ -38,7 +44,7 @@ def _cell_sensitivities(results: pl.DataFrame, races: pl.DataFrame) -> dict[str,
     average_vp = max(base.select(pl.col("final_vp").mean()).item(), MIN_AVERAGE_VP)
     seat_slope = field_seat_slope(base)
     lead_slope = field_lead_slope(base)
-    rolled = without_fixed_dice(results, races)
+    rolled = without_fixed_dice(roll_inputs(results), races)
     return {
         "roll_sens": _races_weighted_mean(compute_roll_dependence(rolled), "roll_dependence", rolled),
         "ability_payoff": _races_weighted_mean(compute_racer_profile(results, races), "ability_payoff", results),
@@ -53,9 +59,11 @@ def compute_global_sensitivities(stats_results: pl.DataFrame, races: pl.DataFram
     Roll sensitivity and ability payoff are the races-weighted mean of the per-racer values computed
     inside the cell. Going-first bonus and lead bonus are the field-wide VP slopes as a share of the cell's average VP.
     """
+    used = [c for c in dict.fromkeys((*PROFILE_COLUMNS, *ROLL_COLUMNS)) if c in stats_results.columns]
+    narrow_results = stats_results.select(used)
     rows = []
     for (board, count), cell in races.partition_by(ENVIRONMENT, as_dict=True).items():
-        results = stats_results.join(cell.select("config_hash"), on="config_hash", how="semi")
+        results = narrow_results.join(cell.select("config_hash"), on="config_hash", how="semi")
         rows.append({"board": board, "racer_count": count, **_cell_sensitivities(results, cell)})
     schema = {
         "board": races.schema["board"],

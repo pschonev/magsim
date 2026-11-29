@@ -46,6 +46,33 @@ _ZERO_FILL_COLS = (
     "skipped_other_main_move",
 )
 
+GLOBAL_DYNAMICS_RESULT_COLUMNS = (
+    "config_hash",
+    "final_vp",
+    "sum_dice_rolled",
+    "net_self_movement",
+    "racer_id",
+    "midgame_relative_pos",
+)
+RACER_STATS_RESULT_COLUMNS = (
+    "config_hash",
+    "racer_name",
+    "final_vp",
+    "finish_position",
+    "race_global_turns",
+    "speed_raw_calc",
+    "relative_speed_calc",
+    "active_turns_pct",
+    "norm_pos_self",
+    "norm_neg_self",
+    "norm_pos_other",
+    "norm_neg_other",
+    "ability_trigger_count",
+    "total_turns_clean",
+    "ability_self_target_count",
+    "ability_own_turn_count",
+)
+
 
 @dataclass(frozen=True, slots=True)
 class PreparedMetricsData:
@@ -322,7 +349,8 @@ def compute_racer_stats(prepared: PreparedMetricsData) -> pl.DataFrame:
         pl.col("final_vp").std().fill_null(0.0).alias("std_vp_sigma"),
     )
     consistency_calc = (
-        stats_results.join(racer_mu_sigma, on="racer_name", how="left")
+        stats_results.select("racer_name", "final_vp")
+        .join(racer_mu_sigma, on="racer_name", how="left")
         .with_columns(
             pl.when(pl.col("std_vp_sigma") == 0)
             .then(pl.lit(value=True))
@@ -340,7 +368,8 @@ def compute_racer_stats(prepared: PreparedMetricsData) -> pl.DataFrame:
     )
 
     base_stats = (
-        stats_results.join(
+        stats_results.select(*RACER_STATS_RESULT_COLUMNS)
+        .join(
             stats_races.select(
                 "config_hash",
                 "tightness_score",
@@ -446,7 +475,11 @@ def compute_global_dynamics(
 ) -> pl.DataFrame:
     """Compute board x player-count environment dynamics summary."""
     race_meta = df_races_f.select("config_hash", "board", "racer_count")
-    joined_env = prepared.stats_results.join(race_meta, on="config_hash", how="inner")
+    joined_env = prepared.stats_results.select(*GLOBAL_DYNAMICS_RESULT_COLUMNS).join(
+        race_meta,
+        on="config_hash",
+        how="inner",
+    )
 
     race_level_agg = prepared.stats_races.group_by(["board", "racer_count"]).agg(
         pl.len().alias("race_count"),

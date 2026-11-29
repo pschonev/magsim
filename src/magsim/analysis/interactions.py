@@ -65,6 +65,7 @@ def compute_matchup_matrix(
 MIN_BASELINE_TRIGGERS = 0.1
 TWISTY_BOARD = "TwistyTwirl"
 FANS_DEMAND_CHAOS = "Fans Demand Chaos"
+ENVIRONMENT_RESULT_COLUMNS = ("config_hash", "racer_name", "final_vp")
 
 
 def twist_group_expr() -> pl.Expr:
@@ -146,7 +147,11 @@ def compute_environment_matrix(
     Shifts are measured against each racer's average over `baseline_results` (default: `stats_results`).
     """
     race_meta = df_races_f.select("config_hash", "board", "racer_count")
-    joined_env = stats_results.join(race_meta, on="config_hash", how="inner")
+    joined_env = stats_results.select(*ENVIRONMENT_RESULT_COLUMNS).join(
+        race_meta,
+        on="config_hash",
+        how="inner",
+    )
     label = (
         pl.col("racer_count").cast(pl.String)
         + "p\n"
@@ -171,7 +176,11 @@ def compute_twist_environment_matrix(
         return pl.DataFrame()
     twist_group = twist_group_expr()
     race_meta = df_races_f.select("config_hash", "board", "racer_count", twist_group)
-    joined_all = stats_results.join(race_meta, on="config_hash", how="inner")
+    joined_all = stats_results.select(*ENVIRONMENT_RESULT_COLUMNS).join(
+        race_meta,
+        on="config_hash",
+        how="inner",
+    )
     joined_env = joined_all.filter(
         (pl.col("board") == TWISTY_BOARD) & pl.col("twist").is_not_null(),
     )
@@ -304,8 +313,10 @@ def compute_environment_totals(
         else pl.lit(None, dtype=pl.String)
     ).alias("twist")
     race_meta = df_races_f.select("config_hash", "board", "racer_count", twist)
-    joined = stats_results.join(race_meta, on="config_hash", how="inner").with_columns(
-        pl.lit("all").alias("scope"),
+    joined = (
+        stats_results.select(*ENVIRONMENT_RESULT_COLUMNS)
+        .join(race_meta, on="config_hash", how="inner")
+        .with_columns(pl.lit("all").alias("scope"))
     )
     if joined.is_empty():
         return pl.DataFrame()

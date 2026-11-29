@@ -10,6 +10,21 @@ MIN_RACES = 50
 MIN_VARIANCE = 1e-12
 RIDGE = 1e-9
 NO_PICK_RACERS = ("MrDiceGuy",)
+ROLL_COLUMNS = (
+    "config_hash",
+    "racer_name",
+    "final_vp",
+    "sum_dice_rolled",
+    "rolling_turns",
+    "skipped_self_main_move",
+    *DICE_COLUMNS,
+    *FACE_COLUMNS,
+)
+
+
+def roll_inputs(frame: pl.DataFrame) -> pl.DataFrame:
+    """The columns of `frame` that `compute_roll_dependence` reads, plus `config_hash`."""
+    return frame.select([c for c in ROLL_COLUMNS if c in frame.columns])
 
 
 def _dice_columns(frame: pl.DataFrame) -> tuple[str, ...] | None:

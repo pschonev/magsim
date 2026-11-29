@@ -15,6 +15,7 @@ from magsim.analysis.filters import (
     AnalysisFilter,
     ComboFilter,
     FilteredDataset,
+    analysable_results,
     balance_boards,
     clean_races_df,
     filter_dataset,
@@ -611,8 +612,9 @@ def load_dataframes(
     df_results: pl.DataFrame,
     mush_pairs: pl.DataFrame | None = None,
 ) -> Dataset:
-    """Normalize the races table and wrap the tables as a Dataset."""
-    return Dataset(races=clean_races_df(df_races), results=df_results, mush_pairs=mush_pairs)
+    """Normalize the races table, keep only the racer results of analysable races and wrap the tables as a Dataset."""
+    races = clean_races_df(df_races)
+    return Dataset(races=races, results=analysable_results(races, df_results), mush_pairs=mush_pairs)
 
 
 def load_ipc(races_bytes: bytes, results_bytes: bytes, mush_pairs_bytes: bytes | None = None) -> Dataset:

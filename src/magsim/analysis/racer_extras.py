@@ -5,7 +5,7 @@ from __future__ import annotations
 import polars as pl
 
 from magsim.analysis.racer_profile import compute_racer_profile
-from magsim.analysis.roll_dependence import compute_roll_dependence
+from magsim.analysis.roll_dependence import compute_roll_dependence, roll_inputs
 
 ENVIRONMENT = ["board", "racer_count"]
 FIXED_DICE_TWIST = "Randomness Ceased"
@@ -59,7 +59,7 @@ def compute_racer_extras(
         .fill_null(0.0)
     )
     return (
-        preferences.join(compute_roll_dependence(without_fixed_dice(stats_results, df_races_f)), on="racer_name", how="left")
+        preferences.join(compute_roll_dependence(without_fixed_dice(roll_inputs(stats_results), df_races_f)), on="racer_name", how="left")
         .join(compute_racer_profile(stats_results, df_races_f), on="racer_name", how="left")
         .sort("racer_name")
     )

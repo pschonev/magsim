@@ -14,6 +14,17 @@ from magsim.analysis.roll_dependence import solve_linear_system
 MIN_RACERS_FOR_CURVE = 4
 MIN_AVERAGE_VP = 0.25
 VP_EFFECTS = ("seat_lift", "lead_lift", "ability_payoff")
+PROFILE_COLUMNS = (
+    "config_hash",
+    "racer_name",
+    "final_vp",
+    "racer_id",
+    "racer_count",
+    "midgame_relative_pos",
+    "ability_trigger_count",
+    "turns_taken",
+    "avg_rank_frac",
+)
 
 
 def _slope(x: str, y: str = "vp_rel") -> pl.Expr:
@@ -58,9 +69,14 @@ def swinginess(base: pl.DataFrame) -> pl.DataFrame:
     )
 
 
+def profile_columns(frame: pl.DataFrame) -> list[str]:
+    """The columns of `frame` that the profile statistics read."""
+    return [c for c in PROFILE_COLUMNS if c in frame.columns]
+
+
 def profile_base(stats_results: pl.DataFrame, df_races_f: pl.DataFrame) -> pl.DataFrame:
     """Results with the race's player count and the VP relative to the race average (`vp_rel`)."""
-    return stats_results.join(
+    return stats_results.select(profile_columns(stats_results)).join(
         df_races_f.select("config_hash", "racer_count"),
         on="config_hash",
         how="inner",
