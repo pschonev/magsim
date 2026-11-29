@@ -19,7 +19,17 @@ import {
 } from "lucide-react";
 import type { ECharts } from "echarts/core";
 import { BRAND, readableText, textOn } from "../../utils/palette";
-import { type ComponentType, type CSSProperties, Fragment, type ReactNode, useEffect, useRef, useState } from "react";
+import {
+  type ComponentType,
+  type CSSProperties,
+  Fragment,
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { DataTable } from "../../components/DataTable";
 import { EChart } from "../../components/EChart";
 import { InfoTip } from "../../components/InfoTip";
@@ -28,12 +38,15 @@ import { Switch } from "../../components/Switch";
 import type { DashboardAnalysisDTO } from "../../types/api";
 import { useTheme } from "../../utils/ThemeProvider";
 import { useChartHeight } from "../../utils/useChartHeight";
-import { RACER_DESCRIPTIONS } from "../../utils/names";
+import { RACER_DESCRIPTIONS, displayName } from "../../utils/names";
+import { type TipLine, tipLines } from "../../utils/tipLines";
+import { useCoarsePointer } from "../../utils/useCoarsePointer";
 import { useNarrow } from "../../utils/useNarrow";
 import { useWide } from "../../utils/useWide";
 import { Description, type DescriptionLine } from "./charts/Description";
 import { GlobalCharts, type GlobalPart } from "./charts/GlobalCharts";
 import { FunFacts } from "./FunFacts";
+import { HeatmapCellSheet } from "./HeatmapCellSheet";
 import { Profiles } from "./Profiles";
 import type { ProfilesState } from "./useProfiles";
 import { TwistComboTable } from "./TwistCombos";
@@ -305,28 +318,60 @@ function HeatmapLegend({ scale, legendFormat }: { scale: ColorScale; legendForma
   );
 }
 
+interface HeatmapSheet {
+  key: string;
+  lines: TipLine[];
+}
+
 function Heatmap({ axis, ys, cells, height, scale }: Omit<HeatmapProps, "legendFormat">) {
   const { chart: theme } = useTheme();
   const narrow = useNarrow();
+  const coarse = useCoarsePointer();
+  const [sheet, setSheet] = useState<HeatmapSheet | null>(null);
+  const showSheet = (next: HeatmapSheet) => setSheet((current) => (current?.key === next.key ? null : next));
+  const closeSheet = useCallback(() => setSheet(null), []);
+  // The parent rebuilds `cells` on every render (phones re-render while scrolling): close only when the content changes.
+  const cellsSignature = `${axis.keys.length}|${ys.length}|${cells[0]?.tip ?? ""}|${cells.at(-1)?.tip ?? ""}`;
+  useEffect(closeSheet, [cellsSignature, closeSheet]);
+  const onLabelTap = (label: string, text: string) =>
+    showSheet({ key: `label:${label}`, lines: tipLines(`<b>${displayName(label)}</b><br/>${text}`) });
+  const onCellTap = (params: Record<string, unknown>) => {
+    const index = params.dataIndex;
+    if (params.componentType !== "series" || typeof index !== "number" || !cells[index]) return;
+    showSheet({ key: `cell:${index}`, lines: tipLines(cells[index].tip) });
+  };
+  const option = useMemo(
+    () => buildHeatmapOption(axis, ys, cells, theme, scale, narrow, coarse),
+    [axis, ys, cells, theme, scale, narrow, coarse],
+  );
   const attach = attachHeatmapHighlight(
     axis.keys.length,
     ys.length,
     (column) => axis.keys[column] === null,
     { ...RACER_DESCRIPTIONS, ...axis.descriptions },
+    coarse ? onLabelTap : undefined,
   );
   return (
     <div className="space-y-1">
-      {narrow && <p className="text-[11px] text-slate-400">Scroll sideways for more columns →</p>}
+      {(narrow || coarse) && (
+        <p className="text-[11px] text-slate-400">
+          {[narrow && "Scroll sideways for more columns →", coarse && "Tap a cell for details"]
+            .filter(Boolean)
+            .join(" · ")}
+        </p>
+      )}
       <ScrollFade hideScrollbar>
         <div style={{ minWidth: narrow ? axis.keys.length * NARROW_COLUMN_WIDTH + 100 : undefined }}>
           <EChart
-            key={`${axis.keys.length}x${ys.length}${narrow}`}
+            key={`${axis.keys.length}x${ys.length}${narrow}${coarse}`}
             height={height}
             onChartReady={attach}
-            option={buildHeatmapOption(axis, ys, cells, theme, scale, narrow)}
+            onClick={coarse ? onCellTap : undefined}
+            option={option}
           />
         </div>
       </ScrollFade>
+      {sheet && <HeatmapCellSheet lines={sheet.lines} onClose={closeSheet} />}
     </div>
   );
 }

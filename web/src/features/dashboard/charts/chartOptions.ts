@@ -922,6 +922,7 @@ export function buildHeatmapOption(
   t: ChartTheme,
   scale: ColorScale,
   narrow = false,
+  touch = false,
 ): EChartsOption {
   const baseText = { color: t.text };
   const xIndex = new Map(axis.keys.flatMap((k, i) => (k === null ? [] : [[k, i] as const])));
@@ -1071,15 +1072,17 @@ export function buildHeatmapOption(
       max: 1,
       inRange: { color: heatmapColors(t) },
     },
-    tooltip: {
-      backgroundColor: t.tooltipBg,
-      borderColor: t.tooltipBorder,
-      textStyle: baseText,
-      extraCssText: "max-width: 340px; white-space: normal;",
-      formatter: (p: { dataIndex: number }) => {
-        return cells[p.dataIndex].tip;
-      },
-    },
+    tooltip: touch
+      ? { show: false }
+      : {
+          backgroundColor: t.tooltipBg,
+          borderColor: t.tooltipBorder,
+          textStyle: baseText,
+          extraCssText: "max-width: 340px; white-space: normal;",
+          formatter: (p: { dataIndex: number }) => {
+            return cells[p.dataIndex].tip;
+          },
+        },
     series: [
       {
         type: "heatmap",
@@ -1104,17 +1107,19 @@ export function attachHeatmapHighlight(
   rows: number,
   isGap: (column: number) => boolean,
   descriptions: Record<string, string> = {},
+  onLabelTap?: (label: string, text: string) => void,
 ): (chart: ECharts) => () => void {
   return (chart) => {
     const zr = chart.getZr();
     const tip = document.createElement("div");
     tip.style.cssText =
       "position:absolute;z-index:20;display:none;max-width:320px;padding:8px 10px;border-radius:6px;font-size:12px;line-height:1.4;pointer-events:none;background:var(--color-slate-900);border:1px solid var(--color-slate-700);color:var(--color-slate-100);box-shadow:0 4px 12px rgba(0,0,0,.3)";
-    chart.getDom().appendChild(tip);
-    const showLabelTip = (params: { value?: unknown; event?: { offsetX: number; offsetY: number } }) => {
-      const label = String(params.value ?? "")
+    const labelOf = (params: { value?: unknown }) =>
+      String(params.value ?? "")
         .replace(/^\{\w+\|([\s\S]*)\}$/, "$1")
         .replace(/\n/g, " ");
+    const showLabelTip = (params: { value?: unknown; event?: { offsetX: number; offsetY: number } }) => {
+      const label = labelOf(params);
       const text = descriptions[label];
       if (!text || !params.event) return;
       chart.dispatchAction({ type: "hideTip" });
@@ -1126,9 +1131,17 @@ export function attachHeatmapHighlight(
     const hideLabelTip = () => {
       tip.style.display = "none";
     };
+    const tapLabel = (params: { value?: unknown }) => {
+      const label = labelOf(params);
+      const text = descriptions[label];
+      if (text) onLabelTap?.(label, text);
+    };
+    const labelEvents = onLabelTap
+      ? ([["click", tapLabel]] as const)
+      : ([["mouseover", showLabelTip], ["mouseout", hideLabelTip]] as const);
+    if (!onLabelTap) chart.getDom().appendChild(tip);
     for (const component of ["xAxis", "yAxis"]) {
-      chart.on("mouseover", { componentType: component }, showLabelTip);
-      chart.on("mouseout", { componentType: component }, hideLabelTip);
+      for (const [name, handler] of labelEvents) chart.on(name, { componentType: component }, handler);
     }
     const makeLine = () =>
       new graphic.Rect({
@@ -1180,8 +1193,7 @@ export function attachHeatmapHighlight(
     return () => {
       zr.off("mousemove", move);
       zr.off("globalout", hide);
-      chart.off("mouseover", showLabelTip);
-      chart.off("mouseout", hideLabelTip);
+      for (const [name, handler] of labelEvents) chart.off(name, handler);
       tip.remove();
       zr.remove(column);
       zr.remove(row);
