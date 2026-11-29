@@ -1216,7 +1216,6 @@ export function triggerCells(rows: TriggerInductionCellDTO[], usePercent: boolea
 }
 
 const PLAIN_BOARD_ORDER = ["Standard", "WildWilds", "WhirlyWorld", "TwistyTwirl"];
-const TWISTY_BOARD = "TwistyTwirl";
 const LAST_TWIST_GROUP = "Fans Demand Chaos";
 
 function breakWords(name: string): string {
@@ -1241,19 +1240,13 @@ function environmentTitle(r: EnvironmentCellDTO): string {
   return `${place} · ${players}`;
 }
 
-export function visibleEnvironmentRows(rows: EnvironmentCellDTO[]): EnvironmentCellDTO[] {
-  if (!rows.some((r) => r.twist !== null)) return rows;
-  return rows.filter((r) => r.twist !== null || r.board !== TWISTY_BOARD);
-}
-
 export type EnvironmentGrouping = "board" | "players";
 
 export function environmentAxis(
-  allRows: EnvironmentCellDTO[],
+  rows: EnvironmentCellDTO[],
   grouping: EnvironmentGrouping,
   descriptions: Record<string, string>,
 ): HeatmapAxis {
-  const rows = visibleEnvironmentRows(allRows);
   const boardCounts = new Map<string, Set<number>>();
   const twistCounts = new Map<string, Set<number>>();
   for (const r of rows) {
@@ -1367,7 +1360,7 @@ export function environmentCells(
   usePercent: boolean,
   adjusted: boolean,
 ): HeatmapCell[] {
-  return visibleEnvironmentRows(rows).map((r) => ({
+  return rows.map((r) => ({
     x: environmentKey(r.racer_count, environmentName(r)),
     y: r.racer_name,
     value: adjusted

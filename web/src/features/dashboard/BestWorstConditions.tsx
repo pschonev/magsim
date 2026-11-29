@@ -4,7 +4,7 @@ import type { EnvironmentCellDTO, MatchupCellDTO } from "../../types/api";
 import { displayName } from "../../utils/names";
 import { DIVERGING } from "../../utils/palette";
 import { useTheme } from "../../utils/ThemeProvider";
-import { markOn, visibleEnvironmentRows } from "./charts/chartOptions";
+import { markOn } from "./charts/chartOptions";
 
 const MIN_MATCHUP_GAMES = 100;
 const MIN_ENVIRONMENT_GAMES = 200;
@@ -41,7 +41,7 @@ function extremes<T>(sorted: T[], count: number): { best: T[]; worst: T[] } {
 }
 
 function environmentLines(racerName: string, rows: EnvironmentCellDTO[]): ConditionLine[] {
-  const candidates = visibleEnvironmentRows(rows)
+  const candidates = rows
     .filter(
       (r) =>
         r.racer_name === racerName &&
