@@ -207,6 +207,79 @@ def twist_combo_expr(*, ordered: bool) -> pl.Expr:
     return twists.list.sort().list.join(" + ")
 
 
+BOARD_MATCHUP_SCHEMA = {
+    "racer_name": pl.String,
+    "board": pl.String,
+    "opponent_name": pl.String,
+    "games_count": pl.UInt32,
+    "relative_shift": pl.Float64,
+    "adjusted_relative_shift": pl.Float64,
+    "std_error": pl.Float64,
+}
+
+
+def compute_board_matchup_matrix(
+    stats_results: pl.DataFrame,
+    df_races_f: pl.DataFrame,
+    baseline_results: pl.DataFrame | None = None,
+) -> pl.DataFrame:
+    """Per racer, board and opponent: the VP shift, and that shift net of what the board and opponent do to every racer."""
+    race_boards = df_races_f.select("config_hash", "board")
+    subjects = stats_results.select(*ENVIRONMENT_RESULT_COLUMNS).join(
+        race_boards,
+        on="config_hash",
+        how="inner",
+    )
+    opponents = stats_results.select(
+        "config_hash",
+        pl.col("racer_name").alias("opponent_name"),
+    )
+    joined = subjects.join(opponents, on="config_hash", how="inner").filter(
+        pl.col("racer_name") != pl.col("opponent_name"),
+    )
+    if joined.is_empty():
+        return pl.DataFrame(schema=BOARD_MATCHUP_SCHEMA)
+
+    racer_baselines = (stats_results if baseline_results is None else baseline_results).group_by(
+        "racer_name",
+    ).agg(pl.col("final_vp").mean().alias("racer_global_avg_vp"))
+    cells = (
+        joined.group_by(["racer_name", "board", "opponent_name"])
+        .agg(
+            pl.col("final_vp").mean().alias("cond_avg_vp"),
+            pl.col("final_vp").std().alias("std_vp"),
+            pl.len().alias("games_count"),
+        )
+        .join(racer_baselines, on="racer_name", how="left")
+        .with_columns(
+            pl.when(pl.col("racer_global_avg_vp") != 0)
+            .then(pl.col("cond_avg_vp") / pl.col("racer_global_avg_vp") - 1)
+            .otherwise(0.0)
+            .alias("relative_shift"),
+            pl.when(pl.col("racer_global_avg_vp") != 0)
+            .then(
+                pl.col("std_vp")
+                / pl.col("games_count").sqrt()
+                / pl.col("racer_global_avg_vp").abs(),
+            )
+            .otherwise(0.0)
+            .fill_null(0.0)
+            .alias("std_error"),
+        )
+        .with_columns(
+            (
+                pl.col("relative_shift")
+                - _env_weighted_mean("relative_shift", ["board", "opponent_name"])
+            ).alias("adjusted_relative_shift"),
+        )
+    )
+    return (
+        cells.select(*BOARD_MATCHUP_SCHEMA)
+        .fill_nan(0.0)
+        .sort(["racer_name", "board", "opponent_name"])
+    )
+
+
 def compute_trigger_induction(stats_results: pl.DataFrame) -> pl.DataFrame:
     """How much more or less a racer's ability triggers when another racer is in the race.
 

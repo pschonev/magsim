@@ -1,10 +1,21 @@
 import { ArrowLeft, ChevronLeft, ChevronRight } from "lucide-react";
-import { useEffect } from "react";
-import type { EnvironmentCellDTO, MatchupCellDTO, ProfileDTO, RacerDistributionsDTO } from "../../types/api";
+import { useEffect, useMemo, useState } from "react";
+import type {
+  BoardMatchupCellDTO,
+  EnvironmentCellDTO,
+  MatchupCellDTO,
+  ProfileDTO,
+  RacerDistributionsDTO,
+  RacerStatRowDTO,
+} from "../../types/api";
 import { displayName } from "../../utils/names";
 import { RACER_GLOSSARY } from "../../utils/racerGlossary";
+import { useTheme } from "../../utils/ThemeProvider";
 import { PROFILE_AXES, PROFILE_CAPTION, SHARE_AXIS, rankOf } from "./charts/profileCharts";
 import { BestWorstConditions } from "./BestWorstConditions";
+import { BoardMatchupConditions } from "./BoardMatchupConditions";
+import { buildConditionGroups, buildStatGroups, type ConditionGroupId } from "./conditionLines";
+import { ConditionListDialog } from "./ConditionListDialog";
 import { FilterScopeBadge } from "./FilterScopeBadge";
 import type { HoverHandler } from "./ProfileTip";
 import { RoseGlyph, ShareBar, ShareScale, roseLabelsFor } from "./RoseGlyph";
@@ -72,7 +83,7 @@ interface StatListProps {
 
 function StatList({ profile, rows, statColors }: StatListProps) {
   return (
-    <div className="h-full min-w-0 space-y-1.5 rounded-lg border border-slate-700 bg-slate-900 p-3 text-xs">
+    <div className="min-w-0 space-y-1.5 rounded-lg border border-slate-700 bg-slate-900 p-3 text-xs">
       <h3 className="text-xs font-semibold text-slate-100">Stats</h3>
       <ul className="grid grid-cols-[auto_auto_minmax(0,1fr)_auto] items-center justify-start gap-x-3 gap-y-1 sm:grid-cols-[auto_auto_auto_auto]">
         <li className="contents text-[11px] text-slate-500">
@@ -129,6 +140,8 @@ interface ProfileDetailProps {
   distributions: RacerDistributionsDTO;
   matchups: MatchupCellDTO[];
   environments: EnvironmentCellDTO[];
+  boardMatchups: BoardMatchupCellDTO[];
+  racerStats: RacerStatRowDTO[];
   onSelect: (racer: string | null) => void;
   onHover: HoverHandler;
 }
@@ -143,9 +156,30 @@ export function ProfileDetail({
   distributions,
   matchups,
   environments,
+  boardMatchups,
+  racerStats,
   onSelect,
   onHover,
 }: ProfileDetailProps) {
+  const { chart: theme } = useTheme();
+  const [openGroupId, setOpenGroupId] = useState<ConditionGroupId | null>(null);
+  const groups = useMemo(
+    () =>
+      buildConditionGroups({
+        racerName: profile.racer_name,
+        matchups,
+        environments,
+        boardMatchups,
+        inks,
+        fallbackInk: theme.text,
+      }),
+    [profile.racer_name, matchups, environments, boardMatchups, inks, theme.text],
+  );
+  const statGroups = useMemo(
+    () => buildStatGroups(profile.racer_name, environments, racerStats),
+    [profile.racer_name, environments, racerStats],
+  );
+  const openGroup =[...groups.card, groups.boardOpponent].find((g) => g.id === openGroupId) ?? null;
   const index = rows.findIndex((r) => r.racer_name === profile.racer_name);
   const previous = rows[(index - 1 + rows.length) % rows.length];
   const next = rows[(index + 1) % rows.length];
@@ -159,7 +193,8 @@ export function ProfileDetail({
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onSelect(null);
+      if (e.key !== "Escape" || document.querySelector("dialog[open]")) return;
+      onSelect(null);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -245,12 +280,16 @@ export function ProfileDetail({
         <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3">
           <RacerCard profile={profile} ink={ink} expansion={expansion} />
           <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] items-stretch gap-3 md:grid-cols-[auto_minmax(0,1fr)] lg:grid-cols-[minmax(0,1fr)] xl:grid-cols-[auto_minmax(0,1fr)]">
-            <StatList profile={profile} rows={rows} statColors={statColors} />
-            <BestWorstConditions racerName={profile.racer_name} matchups={matchups} environments={environments} inks={inks} />
+            <div className="flex min-w-0 flex-col gap-3">
+              <StatList profile={profile} rows={rows} statColors={statColors} />
+              <BoardMatchupConditions group={groups.boardOpponent} onOpen={(g) => setOpenGroupId(g.id)} />
+            </div>
+            <BestWorstConditions groups={groups.card} statGroups={statGroups} onOpen={(g) => setOpenGroupId(g.id)} />
           </div>
           <TriggerDistribution racerName={profile.racer_name} ink={ink} distributions={distributions} />
         </div>
       </div>
+      <ConditionListDialog group={openGroup} racerName={profile.racer_name} onClose={() => setOpenGroupId(null)} />
     </div>
   );
 }

@@ -311,6 +311,17 @@ export interface MatchupCellDTO {
   adjusted_residual_matchup: number;
 }
 
+/** How a racer fares against one opponent on one board, raw and net of what that board and opponent do to every racer. */
+export interface BoardMatchupCellDTO {
+  racer_name: string;
+  board: string;
+  opponent_name: string;
+  games_count: number;
+  relative_shift: number;
+  adjusted_relative_shift: number;
+  std_error: number;
+}
+
 export interface TriggerInductionCellDTO {
   racer_name: string;
   opponent_name: string;
@@ -381,6 +392,7 @@ export interface DashboardAnalysisDTO {
   racer_distributions: RacerDistributionsDTO;
   twist_combo_stats: TwistComboStatDTO[];
   matchup_matrix: MatchupCellDTO[];
+  board_matchup_matrix: BoardMatchupCellDTO[];
   environment_matrix: EnvironmentCellDTO[];
   trigger_induction: TriggerInductionCellDTO[];
   summary_tables: SummaryTableDTO[];

@@ -371,6 +371,18 @@ class MatchupCellDTO(msgspec.Struct, frozen=True):
     adjusted_residual_matchup: float = 0.0
 
 
+class BoardMatchupCellDTO(msgspec.Struct, frozen=True):
+    """How a racer fares against one opponent on one board, raw and net of what that board and opponent do to every racer."""
+
+    racer_name: str
+    board: str
+    opponent_name: str
+    games_count: int
+    relative_shift: float
+    adjusted_relative_shift: float
+    std_error: float
+
+
 class TriggerInductionCellDTO(msgspec.Struct, frozen=True):
     """How much `racer_name`'s ability triggers more or less when `opponent_name` is in the race."""
 
@@ -461,6 +473,7 @@ class DashboardAnalysisDTO(msgspec.Struct, frozen=True):
     racer_distributions: RacerDistributionsDTO = msgspec.field(default_factory=RacerDistributionsDTO)
     twist_combo_stats: list[TwistComboStatDTO] = msgspec.field(default_factory=list)
     matchup_matrix: list[MatchupCellDTO] = msgspec.field(default_factory=list)
+    board_matchup_matrix: list[BoardMatchupCellDTO] = msgspec.field(default_factory=list)
     environment_matrix: list[EnvironmentCellDTO] = msgspec.field(default_factory=list)
     trigger_induction: list[TriggerInductionCellDTO] = msgspec.field(
         default_factory=list,

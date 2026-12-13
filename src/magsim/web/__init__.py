@@ -16,6 +16,7 @@ from magsim.web.dashboard_api import (
 from magsim.web.schemas import (
     AbilityBreakdownRowDTO,
     AnalysisFilterDTO,
+    BoardMatchupCellDTO,
     BoardPieceDTO,
     BoardSnapshotDTO,
     ComboFilterDTO,
@@ -52,6 +53,7 @@ from magsim.web.simulator_api import (
 __all__ = [
     "AbilityBreakdownRowDTO",
     "AnalysisFilterDTO",
+    "BoardMatchupCellDTO",
     "BoardPieceDTO",
     "BoardSnapshotDTO",
     "ComboFilterDTO",

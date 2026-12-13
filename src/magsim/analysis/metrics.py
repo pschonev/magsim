@@ -13,6 +13,7 @@ from magsim.analysis.distributions import (
 )
 from magsim.analysis.global_sensitivities import compute_global_sensitivities
 from magsim.analysis.interactions import (
+    compute_board_matchup_matrix,
     compute_environment_matrix,
     compute_environment_totals,
     compute_matchup_matrix,
@@ -96,6 +97,7 @@ class AnalysisResult:
     value_distributions: pl.DataFrame
     twist_combo_stats: pl.DataFrame
     matchup_matrix: pl.DataFrame
+    board_matchup_matrix: pl.DataFrame
     environment_matrix: pl.DataFrame
     twist_environment_matrix: pl.DataFrame
     environment_totals: pl.DataFrame
@@ -658,6 +660,7 @@ class CellOutputs:
     distributions_faceted: pl.DataFrame
     value_distributions: pl.DataFrame
     twist_combo_stats: pl.DataFrame
+    board_matchup_matrix: pl.DataFrame
     environment_matrix: pl.DataFrame
     twist_environment_matrix: pl.DataFrame
     environment_totals: pl.DataFrame
@@ -679,6 +682,7 @@ def _cell_outputs(
         distributions_faceted=compute_distributions(prepared.dist_raw)[1],
         value_distributions=compute_value_distributions(prepared.dist_raw),
         twist_combo_stats=compute_twist_combo_stats(prepared.dist_raw),
+        board_matchup_matrix=compute_board_matchup_matrix(stats, races, baseline_results),
         environment_matrix=compute_environment_matrix(stats, races, baseline_results),
         twist_environment_matrix=compute_twist_environment_matrix(stats, races, baseline_results),
         environment_totals=compute_environment_totals(stats, races, baseline_results),
@@ -742,6 +746,7 @@ def run_full_analysis(
         value_distributions=cells.value_distributions,
         twist_combo_stats=cells.twist_combo_stats,
         matchup_matrix=matchup_matrix,
+        board_matchup_matrix=cells.board_matchup_matrix,
         environment_matrix=cells.environment_matrix,
         twist_environment_matrix=cells.twist_environment_matrix,
         environment_totals=cells.environment_totals,

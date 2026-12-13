@@ -49,6 +49,7 @@ from magsim.web.colors import racer_color
 from magsim.web.schemas import (
     AbilityBreakdownRowDTO,
     AnalysisFilterDTO,
+    BoardMatchupCellDTO,
     CollectorDTO,
     DashboardAnalysisDTO,
     DatasetMetaDTO,
@@ -92,6 +93,7 @@ RACE_PRIORITY_COLUMNS: tuple[str, ...] = (
 )
 MAX_PAGE_LIMIT = 500
 SHARE_DIGITS = 4
+SHIFT_DIGITS = 4
 
 
 def _read_parquet_bytes(raw: bytes) -> pl.DataFrame:
@@ -543,6 +545,23 @@ def _df_to_matchup_matrix(df: pl.DataFrame) -> list[MatchupCellDTO]:
     ]
 
 
+def _df_to_board_matchup_matrix(df: pl.DataFrame) -> list[BoardMatchupCellDTO]:
+    if df.is_empty():
+        return []
+    return [
+        BoardMatchupCellDTO(
+            racer_name=str(row["racer_name"]),
+            board=str(row["board"]),
+            opponent_name=str(row["opponent_name"]),
+            games_count=_safe_int(row["games_count"]),
+            relative_shift=round(_safe_float(row["relative_shift"]), SHIFT_DIGITS),
+            adjusted_relative_shift=round(_safe_float(row["adjusted_relative_shift"]), SHIFT_DIGITS),
+            std_error=round(_safe_float(row["std_error"]), SHIFT_DIGITS),
+        )
+        for row in df.to_dicts()
+    ]
+
+
 def _df_to_trigger_induction(df: pl.DataFrame) -> list[TriggerInductionCellDTO]:
     if df.is_empty():
         return []
@@ -726,6 +745,7 @@ def analyze(filtered: FilteredDataset, mush_pairs: pl.DataFrame | None = None) -
         racer_distributions=_racer_distributions(results),
         twist_combo_stats=_df_to_twist_combo_stats(result.twist_combo_stats),
         matchup_matrix=_df_to_matchup_matrix(result.matchup_matrix),
+        board_matchup_matrix=_df_to_board_matchup_matrix(result.board_matchup_matrix),
         environment_matrix=_df_to_environment_matrix(
             result.environment_matrix,
             result.twist_environment_matrix,

@@ -547,6 +547,8 @@ export function AnalysisPanel({ analysis, racerColors, profiles, bundled, second
           distributions={analysis.racer_distributions}
           matchups={analysis.matchup_matrix}
           environments={analysis.environment_matrix}
+          boardMatchups={analysis.board_matchup_matrix}
+          racerStats={analysis.racer_stats}
           selected={profileRacer}
           onSelect={setProfileRacer}
         />

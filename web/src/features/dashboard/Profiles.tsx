@@ -1,6 +1,13 @@
 import { memo, useCallback, useLayoutEffect, useMemo, useState } from "react";
 import { InfoTip } from "../../components/InfoTip";
-import type { EnvironmentCellDTO, MatchupCellDTO, ProfileDTO, RacerDistributionsDTO } from "../../types/api";
+import type {
+  BoardMatchupCellDTO,
+  EnvironmentCellDTO,
+  MatchupCellDTO,
+  ProfileDTO,
+  RacerDistributionsDTO,
+  RacerStatRowDTO,
+} from "../../types/api";
 import { displayName } from "../../utils/names";
 import { PROFILE_COLORS } from "../../utils/palette";
 import { useTheme } from "../../utils/ThemeProvider";
@@ -246,6 +253,8 @@ interface ProfilesReadyProps {
   distributions: RacerDistributionsDTO;
   matchups: MatchupCellDTO[];
   environments: EnvironmentCellDTO[];
+  boardMatchups: BoardMatchupCellDTO[];
+  racerStats: RacerStatRowDTO[];
   selected: string | null;
   onSelect: (racer: string | null) => void;
 }
@@ -257,6 +266,8 @@ function ProfilesReady({
   distributions,
   matchups,
   environments,
+  boardMatchups,
+  racerStats,
   selected,
   onSelect,
 }: ProfilesReadyProps) {
@@ -292,6 +303,8 @@ function ProfilesReady({
           distributions={distributions}
           matchups={matchups}
           environments={environments}
+          boardMatchups={boardMatchups}
+          racerStats={racerStats}
           onSelect={choose}
           onHover={setHover}
         />
@@ -330,6 +343,9 @@ interface ProfilesProps {
   /** Filtered matchup and board / twist card shifts, for the best and worst conditions in the detail view. */
   matchups: MatchupCellDTO[];
   environments: EnvironmentCellDTO[];
+  boardMatchups: BoardMatchupCellDTO[];
+  /** Filtered racer rows; the detail view shows the going-first effect from them. */
+  racerStats: RacerStatRowDTO[];
   /** The opened racer; null shows the overview of all racers. */
   selected: string | null;
   onSelect: (racer: string | null) => void;
@@ -342,6 +358,8 @@ export function Profiles({
   distributions,
   matchups,
   environments,
+  boardMatchups,
+  racerStats,
   selected,
   onSelect,
 }: ProfilesProps) {
@@ -359,6 +377,8 @@ export function Profiles({
       distributions={distributions}
       matchups={matchups}
       environments={environments}
+      boardMatchups={boardMatchups}
+      racerStats={racerStats}
       selected={selected}
       onSelect={onSelect}
     />
